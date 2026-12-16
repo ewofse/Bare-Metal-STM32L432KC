@@ -8,6 +8,9 @@
 #include <stdbool.h>
 
 #define USART_BAUD_RATE 115200
+#define LED_FLASH_PERIOD_MS 1000
+#define LED_ON_DURATION_MS 250
+#define WWDG_LOOP_LIMIT 5
 
 void flash_led_blocking(void);
 void print_watchdog_warning(void);
@@ -57,11 +60,11 @@ void flash_led_blocking(void) {
     static uint32_t cntr;
     static uint8_t num_loops;
 
-    cntr = (cntr == 999) ? 0 : cntr + 1;
+    cntr = (cntr == LED_FLASH_PERIOD_MS - 1) ? 0 : cntr + 1;
 
     switch (state) {
         case (ON):
-            if (cntr >= 250) {
+            if (cntr >= LED_ON_DURATION_MS) {
                 state = OFF;
                 turn_off_led();
             }
@@ -69,7 +72,7 @@ void flash_led_blocking(void) {
             break;
 
         case (OFF):
-            if (cntr >= 999) {
+            if (cntr >= LED_FLASH_PERIOD_MS - 1) {
                 state = ON;
                 turn_on_led();
 
@@ -83,7 +86,7 @@ void flash_led_blocking(void) {
             break;
     };
 
-    if (num_loops >= 5) {
+    if (num_loops >= WWDG_LOOP_LIMIT) {
         while (true);
     }
 }

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #define USART_BAUD_RATE 115200
+#define PRINTF_PERIOD_MS 1000
 
 int (* _stdout_putchar)(char c);
 
@@ -47,9 +48,9 @@ void main(void) {
 void printf_periodic(void) {
     static uint16_t cntr;
 
-    cntr = (cntr == 1000) ? 0 : cntr + 1;
+    cntr = (cntr == PRINTF_PERIOD_MS - 1) ? 0 : cntr + 1;
 
-    if (cntr == 1000) {
+    if (cntr == PRINTF_PERIOD_MS - 1) {
         printf("Hello World\r\n");
     }
 }

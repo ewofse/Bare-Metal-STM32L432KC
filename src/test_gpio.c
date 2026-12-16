@@ -3,10 +3,16 @@
 #include "interrupt.h"
 #include <stdbool.h>
 
+#define GPIO_TOGGLE_PERIOD_MS 1000
+
+void toggle_gpio_1s(void);
+
 void main(void) {
     disable_irq();
 
     configure_systick();
+
+	register_systick_callback(toggle_gpio_1s);
 
     gpio_config_t led_config = {
         .pin = GPIO_PIN_3,
@@ -26,16 +32,18 @@ void main(void) {
 
     enable_irq();
 
-    uint16_t cnt = 0;
-
     while (true) {
         wait_for_interrupt();
-
-        cnt = (cnt == 999) ? 0 : cnt + 1;
-
-        if (cnt == 0) {
-            toggle_gpio(&led_handler);
-        }
     }
+}
+
+void toggle_gpio_1s(void) {
+	static uint16_t cnt;
+
+	cnt = (cnt == GPIO_TOGGLE_PERIOD_MS - 1) ? 0 : cnt + 1;
+
+	if (cnt == GPIO_TOGGLE_PERIOD_MS - 1) {
+		toggle_gpio(&led_handler);
+	}
 }
 

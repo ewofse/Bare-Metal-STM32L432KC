@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define LED_FLASH_PERIOD_MS 3200000
+#define LED_ON_DURATION_MS 800000
+#define IWDG_LOOP_LIMIT 5
+
 void flash_led_blocking(void);
 
 void main(void) {
@@ -30,11 +34,11 @@ void flash_led_blocking(void) {
     static uint32_t cntr;
     static uint8_t num_loops;
 
-    cntr = (cntr == 3199999) ? 0 : cntr + 1;
+    cntr = (cntr == LED_FLASH_PERIOD_MS - 1) ? 0 : cntr + 1;
 
     switch (state) {
         case (ON):
-            if (cntr >= 799999) {
+            if (cntr >= LED_ON_DURATION_MS) {
                 state = OFF;
                 turn_off_led();
             }
@@ -42,7 +46,7 @@ void flash_led_blocking(void) {
             break;
 
         case (OFF):
-            if (cntr >= 3199999) {
+            if (cntr >= LED_FLASH_PERIOD_MS - 1) {
                 state = ON;
                 turn_on_led();
 
@@ -56,7 +60,7 @@ void flash_led_blocking(void) {
             break;
     };
 
-    if (num_loops >= 5) {
+    if (num_loops >= IWDG_LOOP_LIMIT) {
         while (true);
     }
 }

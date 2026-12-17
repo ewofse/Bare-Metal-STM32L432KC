@@ -65,7 +65,7 @@ typedef enum {
     GPIO_AFSEL_AF13,
     GPIO_AFSEL_AF14,
     GPIO_AFSEL_AF15
-} gpio_afr;
+} gpio_af;
 
 typedef GPIO_REG_BLOCKS volatile gpio_t;
 
@@ -75,7 +75,7 @@ typedef struct {
     gpio_otype otype;
     gpio_ospeed ospeed;
     gpio_pupd pupd;
-    gpio_afr afr;
+    gpio_af af;
 } gpio_config_t;
 
 typedef struct {

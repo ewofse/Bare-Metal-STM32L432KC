@@ -7,6 +7,8 @@
 
 void toggle_gpio_1s(void);
 
+gpio_handle_t led_handler;
+
 void main(void) {
     disable_irq();
 
@@ -20,13 +22,11 @@ void main(void) {
         .otype = GPIO_OTYPE_PUSHPULL,
         .ospeed = GPIO_OSPEED_HIGH,
         .pupd = GPIO_PUPD_NONE,
-        .afr = GPIO_AFR_AF0
+        .af = GPIO_AFSEL_AF0
     };
 
-    gpio_handle_t led_handler = {
-        .regs = GPIOB,
-        .opts = led_config
-    };
+	led_handler.regs = GPIOB;
+	led_handler.opts = led_config;
 
     configure_gpio(&led_handler);
 

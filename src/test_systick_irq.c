@@ -3,7 +3,7 @@
 #include "interrupt.h"
 #include <stdbool.h>
 
-#define FIVE_HUNDRED_MS 500
+#define LED_TOGGLE_PERIOD_MS 500
 
 void toggle_led_500ms(void);
 
@@ -23,7 +23,7 @@ void main(void) {
 }
 
 void toggle_led_500ms(void) {
-    if ( !( get_system_time() % FIVE_HUNDRED_MS ) ) {
+    if ( !( get_system_time() % LED_TOGGLE_PERIOD_MS ) ) {
         toggle_led();
     }
 }

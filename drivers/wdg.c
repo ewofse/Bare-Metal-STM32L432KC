@@ -1,4 +1,4 @@
-#include "watchdog.h"
+#include "wdg.h"
 #include <m4/nvic.h>
 #include <stm32l432kc/iwdg.h>
 #include <stm32l432kc/wwdg.h>
@@ -17,6 +17,10 @@
 #define IWDG_EXT_FREQ_HZ ( 32000 / IWDG_PR_PR_LUT[IWDG_PR] )
 
 #define IWDG_TOP (IWDG_EXT_FREQ_HZ / IWDG_FREQ_HZ - 1)
+
+#define IWDG_WRITE_ACCESS_KEY_VALUE 0x5555
+#define IWDG_START_KEY_VALUE 0xCCCC
+#define IWDG_RELOAD_KEY_VALUE 0xAAAA
 
 #ifndef WWDG_PR
 #define WWDG_PR 3 
@@ -37,6 +41,8 @@
 
 #define WWDG_IRQ 0
 #define WWDG_IRQ_PRI 7
+
+#define WWDG_T6_RESET_VALUE 0x40
 
 static uint16_t const IWDG_PR_PR_LUT[8] = {
     4,
@@ -63,18 +69,18 @@ void configure_independent_watchdog(void) {
 
     while ( IWDG->SR & (IWDG_SR_PVU_MASK | IWDG_SR_RVU_MASK) );
 
-    IWDG->KR = IWDG_KR_KEY(0x5555);
+    IWDG->KR = IWDG_KR_KEY(IWDG_WRITE_ACCESS_KEY_VALUE);
     
     IWDG->PR = IWDG_PR_PR(IWDG_PR);
     IWDG->RLR = IWDG_RLR_RL(IWDG_TOP);
 
-    IWDG->KR = IWDG_KR_KEY(0xCCCC);
+    IWDG->KR = IWDG_KR_KEY(IWDG_START_KEY_VALUE);
 }
 
 /* Reload IWDG counter */
 
 void feed_the_independent_watchdog(void) {
-    IWDG->KR = IWDG_KR_KEY(0xAAAA);
+    IWDG->KR = IWDG_KR_KEY(IWDG_RELOAD_KEY_VALUE);
 }
 
 /* Setup WWDG window timeout period */
@@ -93,7 +99,7 @@ void configure_window_watchdog(void) {
     
     WWDG->CR = 
         WWDG_CR_WDGA(1)
-      | WWDG_CR_T(0x40 | WWDG_T);
+      | WWDG_CR_T(WWDG_T6_RESET_VALUE | WWDG_T);
 
     NVIC->IPR[0] = 
         (NVIC->IPR[0] & ~NVIC_IPR0_PRI_0_MASK) 
@@ -104,7 +110,7 @@ void configure_window_watchdog(void) {
 
 void feed_the_window_watchdog(void) {
     WWDG->CR &= ~WWDG_CR_T_MASK;
-    WWDG->CR |= WWDG_CR_T(0x40 | WWDG_T);
+    WWDG->CR |= WWDG_CR_T(WWDG_T6_RESET_VALUE | WWDG_T);
 }
 
 /* Add callback to WWDG ISR */

@@ -4,14 +4,16 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// Formula to map GPIO port address to RCC GPIO port clock enable bit
+#define GPIO_ADDR_TO_CLKEN_BIT(v) ( ( ( (uintptr_t) (v) >> 8 ) & 0xFF ) / 4 )
+
 void configure_gpio(gpio_handle_t * handler) {
     gpio_t * gpio = handler->regs;
     gpio_config_t opts = handler->opts;
 
     /* Clock enable */
 
-    // Formula to map GPIO port address to RCC GPIO port clock enable bit
-    uint8_t clk_en_index = ( ( (uintptr_t) gpio >> 8 ) & 0xFF ) / 4;
+	uint8_t clk_en_index = GPIO_ADDR_TO_CLKEN_BIT(gpio);
 
     RCC->AHB2ENR |= 1 << clk_en_index;
 

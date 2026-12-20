@@ -23,6 +23,8 @@
 #define NUM_RX_PINS 4
 #define NUM_TX_PINS 3 
 
+#define SYSCLK_FREQ_HZ 64000000
+
 uint8_t const rx_pin_LUT[NUM_RX_PINS] = {
 	GPIO_PIN_10,
 	GPIO_PIN_7,
@@ -99,10 +101,11 @@ void configure_usart(usart_handle_t * handler) {
     /* Pin configurations */
     
     // USART1 can be on either ports A or B, USART2 is only A
-    if (opts.rx_pin == USART1_RX_PIN_PB7 && opts.tx_pin == USART1_TX_PIN_PB6) {
+    if (opts.rx_pin == USART1_RX_PIN_PB7 
+			&& opts.tx_pin == USART1_TX_PIN_PB6) {
         RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN(1);
     } else if (opts.rx_pin == USART1_RX_PIN_PB7 
-            || opts.tx_pin == USART1_TX_PIN_PB6) {
+			|| opts.tx_pin == USART1_TX_PIN_PB6) {
         RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN(1);
         RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN(1);
     } else {
@@ -161,7 +164,7 @@ void configure_usart(usart_handle_t * handler) {
     usart->CR1 &= ~USART_CR1_OVER8_MASK;
 
     // Baud rate needs the system clock to calculate USART divider 
-    usart->BRR = (uint32_t) (64000000 / opts.baud_rate);
+    usart->BRR = (uint32_t) (SYSCLK_FREQ_HZ / opts.baud_rate);
 
     /* DMA options */
 
@@ -276,10 +279,8 @@ void __attribute__( (interrupt) ) USART2_Handler(void) {
 /* STDOUT USART for printf */
 
 int usart_getchar_stdin(char * c) {
-    usart_handle_t handler = {
-        .opts = {0},
-        .regs = USART2
-    };
+	usart_handle_t handler;
+	handler.regs = USART2;
 
     return usart_getchar(&handler, c);
 }

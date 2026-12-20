@@ -17,6 +17,8 @@
 #define ADC1_2_IRQ 18
 #define ADC1_2_IRQ_PRI 15
 
+#define ADC_INIT_DELAY_CYCLES 1280
+
 static void ( *callback[NUM_ADC_CALLBACKS] )(void);
 static uint32_t num_callbacks;
 
@@ -62,8 +64,9 @@ void configure_adc(adc_handle_t * handler) {
         | ADC_CR_ADSTART(0)
         | ADC_CR_ADDIS(0)
         | ADC_CR_ADEN(0);
-
-    for (uint32_t volatile i = 0; i < 1280; i++); // Need 20 us delay
+ 	
+	// Need 20 us delay for voltage regulator startup time
+    for (uint32_t volatile i = 0; i < ADC_INIT_DELAY_CYCLES; i++);
 
     /* Calibrate the ADC */
 

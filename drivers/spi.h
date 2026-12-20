@@ -56,7 +56,7 @@ typedef enum {
 } spi_frame_format;
 
 typedef enum {
-    SPI_DATA_4_BIT = 3,
+    SPI_DATA_4_BIT = 3, // Values 0 - 2 will default to size 8-bit
     SPI_DATA_5_BIT,
     SPI_DATA_6_BIT,
     SPI_DATA_7_BIT,

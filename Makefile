@@ -17,7 +17,7 @@ BAUD     = 115200
 
 .PHONY: flash term gdbserver gdb clean
 
-stm32l432kc.elf: setup/*.c lib/printf/printf.c src/test_gpio.c \
+stm32l432kc.elf: setup/*.c lib/printf/printf.c test/gpio/test_gpio.c \
 	drivers/gpio.o drivers/systick.o
 	arm-none-eabi-gcc $(CFLAGS) $(LINKOPTS) $(LDFLAGS) $(LIBS) -o $@ $^
 

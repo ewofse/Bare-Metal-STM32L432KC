@@ -41,7 +41,7 @@
 
 #define SLAVE_ACKNOWLEDGE 0xFF
 
-#define SPI_DR8(regs) ( *(volatile uint8_t *) &(regs)->DR )
+#define SPI_DR8(regs) ( *(uint8_t volatile *) &(regs)->DR )
 
 uint8_t const miso_pin_LUT[NUM_MISO_PINS] = {
 	GPIO_PIN_6,
@@ -300,7 +300,8 @@ void register_spi_device(spi_device_t * device) {
 		/* Enable EXTI line interrupt in NVIC */
 
 		uint8_t exti_irq_num = exti_irq_LUT[device->pin];
-		uint8_t iser_index = (device->pin == GPIO_PIN_15) ? 2 : device->pin / 5;
+		uint8_t iser_index = (device->pin == GPIO_PIN_15) ? \
+			2 : device->pin / 5;
 		uint8_t ipr_index = exti_irq_num / 4;
 
 		NVIC->ISER[iser_index] =

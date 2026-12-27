@@ -1,4 +1,8 @@
+# macOS file
+.DS_Store
+
 *.o
+*.d
 *.elf
 *.bin
 

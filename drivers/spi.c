@@ -21,7 +21,7 @@
 #define SPI1_IRQ 35
 #define SPI1_IRQ_PRI 15
 #define SPI3_IRQ 51
-#define SPI3_IRQ_PRI 15
+#define SPI3_IRQ_PRI 7
 
 #define EXTI0_IRQ 6
 #define EXTI1_IRQ 7
@@ -86,11 +86,13 @@ uint8_t const exti_irq_LUT[NUM_GPIO] = {
 static void ( *callback[NUM_SPI_PERIPHERALS][NUM_SPI_CALLBACKS] )(void);
 static uint32_t num_callbacks[NUM_SPI_PERIPHERALS];
 
-static void ( *slave_callback[NUM_SPI_PERIPHERALS] )(void);
-static _Bool has_slave_callback[NUM_SPI_PERIPHERALS];
-
 static cbuffer_t spi_rx_fifo[NUM_SPI_PERIPHERALS];
 static cbuffer_t spi_tx_fifo[NUM_SPI_PERIPHERALS];
+
+static uint32_t volatile num_transfers[NUM_SPI_PERIPHERALS];
+static spi_device_t * active_device[NUM_SPI_PERIPHERALS];
+static uint8_t * volatile active_rx_buf[NUM_SPI_PERIPHERALS];
+static uint32_t volatile active_rx_idx[NUM_SPI_PERIPHERALS];
 
 static void read_rx_data(spi_t * regs);
 static void write_tx_data(spi_t * regs);
@@ -102,7 +104,28 @@ static void nss_gpio_slave_callback(void * ctxt);
 static void read_rx_data(spi_t * regs) {
 	uint8_t index = regs == SPI3;
 	uint8_t data = SPI_DR8(regs);
-	cbuffer_write( &spi_rx_fifo[index], data );
+
+	if ( active_rx_buf[index] != NULL ) {
+		active_rx_buf[index][ active_rx_idx[index]++ ] = data;
+	} else {
+		cbuffer_write( &spi_rx_fifo[index], data );
+	}
+
+	if ( regs->CR1 & SPI_CR1_MSTR_MASK && num_transfers[index] 
+		&& --num_transfers[index] == 0 ) {
+
+		while (regs->SR & SPI_SR_BSY_MASK);
+
+		if ( active_device[index]->port != SPI_NSS_PIN_NONE ) {
+			set_gpio( &active_device[index]->nss_handler );
+		}
+
+		active_rx_buf[index] = NULL;
+
+		for (uint32_t i = 0; i < num_callbacks[index]; i++) {
+			callback[index][i]();
+		}
+	}
 }
 
 /* Output TX FIFO data if there is no outgoing data */
@@ -131,7 +154,6 @@ static void nss_gpio_slave_callback(void * ctxt) {
 
 	if ( read_gpio(&device->nss_handler) ) {
 		device->bus->regs->CR1 |= SPI_CR1_SSI(1);
-		SPI_DR8(device->bus->regs) = SLAVE_ACKNOWLEDGE;
 	} else {
 		device->bus->regs->CR1 &= ~SPI_CR1_SSI_MASK;	
 	}
@@ -196,7 +218,7 @@ void configure_spi(spi_handle_t * handler) {
 
 		gpio->MODER &= ~GPIO_MODER_MODE_MASK(pin);
 		gpio->MODER |= GPIO_MODER_MODE(GPIO_MODE_ALTERNATE, pin);
-
+		gpio->AFR[af_index] &= ~GPIO_AFR_AFSEL_MASK(pin);
 		gpio->AFR[af_index] |= GPIO_AFR_AFSEL(af, pin);
 	}
 
@@ -247,11 +269,6 @@ void configure_spi(spi_handle_t * handler) {
 
     // Enable peripheral
 	spi->CR1 |= SPI_CR1_SPE(1);
-
-	// Pre-register first byte of slave response 
-	if ( !(spi->CR1 & SPI_CR1_MSTR_MASK) ) {
-		SPI_DR8(spi) = SLAVE_ACKNOWLEDGE;
-	}
 }
 
 /* Register a device onto a SPI bus and configure NSS pin */
@@ -290,7 +307,7 @@ void register_spi_device(spi_device_t * device) {
 		/* Attach GPIO to EXTI line */
 
 		uint32_t * exti_reg = (uint32_t *) ( (uintptr_t) &SYSCFG->EXTICR1 ) \
-			+ ( (device->pin / 4) * 4 );
+			+ (device->pin / 4);
 		uint8_t exti_index = (device->pin % 4) * 4;
 		uint8_t exti_pin = ( ( (uintptr_t) device->port ) & 0xFFF ) >> 10;
 
@@ -300,12 +317,10 @@ void register_spi_device(spi_device_t * device) {
 		/* Enable EXTI line interrupt in NVIC */
 
 		uint8_t exti_irq_num = exti_irq_LUT[device->pin];
-		uint8_t iser_index = (device->pin == GPIO_PIN_15) ? \
-			2 : device->pin / 5;
+		uint8_t iser_index = exti_irq_num / 32;
 		uint8_t ipr_index = exti_irq_num / 4;
 
-		NVIC->ISER[iser_index] =
-			NVIC_ISER_SETENA( 1, exti_irq_num - iser_index * 16 );
+		NVIC->ISER[iser_index] = NVIC_ISER_SETENA(1, exti_irq_num % 32);
 
 		NVIC->IPR[ipr_index] = 
 			( NVIC->IPR[ipr_index] & ~NVIC_IPR_PRI_MASK(exti_irq_num) ) \
@@ -325,6 +340,8 @@ void register_spi_device(spi_device_t * device) {
 
 	if (output) {
 		set_gpio(&nss_handler);
+	} else {
+		EXTI->PR1 = 1 << device->pin;
 	}
 }
 
@@ -350,10 +367,6 @@ _Bool spi_read(spi_device_t * device, uint8_t * buf, uint32_t len) {
 
     set_primask(primask);
 
-    if (spi->CR1 & SPI_CR1_MSTR_MASK && device->port != SPI_NSS_PIN_NONE) {
-		set_gpio(&device->nss_handler);
-    }
-
     return true;
 }
 
@@ -368,9 +381,19 @@ _Bool spi_write(spi_device_t * device, uint8_t const * data, uint32_t len) {
         return false;
     }
 
-    if (spi->CR1 & SPI_CR1_MSTR_MASK && device->port != SPI_NSS_PIN_NONE) {
-		reset_gpio(&device->nss_handler);
-    }
+	if (spi->CR1 & SPI_CR1_MSTR_MASK) {
+		// Prevent a new transfer until the active one completes
+		if ( num_transfers[index] ) {
+			return false;
+		}
+
+		num_transfers[index] = len;
+		active_device[index] = device;
+
+		if (device->port != SPI_NSS_PIN_NONE) {
+			reset_gpio(&device->nss_handler);
+		}
+	}
 
     uint32_t primask;
 
@@ -384,6 +407,27 @@ _Bool spi_write(spi_device_t * device, uint8_t const * data, uint32_t len) {
     set_primask(primask);
 
     spi->CR2 |= SPI_CR2_TXEIE(1);
+
+    return true;
+}
+
+/* Complete one continous transfer */
+
+_Bool spi_transfer(spi_device_t * device, uint8_t const * tx, uint8_t * rx, 
+	uint32_t len) {
+	uint8_t index = device->bus->regs == SPI3;
+
+	if ( num_transfers[index] || !len ) {
+		return false;
+	}
+
+	active_rx_buf[index] = rx;
+    active_rx_idx[index] = 0;
+
+    if ( !spi_write(device, tx, len) ) {
+        active_rx_buf[index] = NULL;
+        return false;
+    }
 
     return true;
 }
@@ -404,34 +448,15 @@ _Bool register_spi_callback( spi_handle_t * handler, void (*cb)(void) ) {
     return true;
 }
 
-_Bool register_spi_slave_callback( spi_handle_t * handler, void (*cb)(void) ) {
-	spi_t * spi = handler->regs;
-
-	uint8_t index = spi == SPI3;
-
-	slave_callback[index] = cb;
-	has_slave_callback[index] = true;
-
-	return true;
-}
-
 /* SPI1 ISR */
 
 void __attribute__( (interrupt) ) SPI1_Handler(void) {
     if (SPI1->SR & SPI_SR_RXNE_MASK) {
         read_rx_data(SPI1);
-
-		if ( !(SPI1->CR1 & SPI_CR1_MSTR_MASK) && has_slave_callback[0] ) {
-			slave_callback[0]();
-		} 
     }
     
     if (SPI1->SR & SPI_SR_TXE_MASK && SPI1->CR2 & SPI_CR2_TXEIE_MASK) {
         write_tx_data(SPI1);
-    }
-
-    for (uint32_t i = 0; i < num_callbacks[0]; i++) {
-        callback[0][i]();
     }
 }
 
@@ -440,18 +465,10 @@ void __attribute__( (interrupt) ) SPI1_Handler(void) {
 void __attribute__( (interrupt) ) SPI3_Handler(void) {
     if (SPI3->SR & SPI_SR_RXNE_MASK) {
         read_rx_data(SPI3);
-
-		if ( !(SPI3->CR1 & SPI_CR1_MSTR_MASK) && has_slave_callback[1] ) {
-			slave_callback[1]();
-		} 
     }
     
     if (SPI3->SR & SPI_SR_TXE_MASK && SPI3->CR2 & SPI_CR2_TXEIE_MASK) {
         write_tx_data(SPI3);
-    }
-
-    for (uint32_t i = 0; i < num_callbacks[1]; i++) {
-        callback[1][i]();
     }
 }
 
